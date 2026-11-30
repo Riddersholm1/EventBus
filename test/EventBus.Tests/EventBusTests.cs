@@ -593,6 +593,45 @@ public class EventBusTests : IDisposable
     }
 
     [Fact]
+    public void PublishAsync_ValueTypeEvent_IsNotBoxedPerHandler()
+    {
+        // Handlers receive the event as TEvent rather than object, so delivering a
+        // struct allocates nothing per handler. Compare one handler with many: any
+        // per-handler boxing would make the second figure larger. (Comparing rather
+        // than asserting zero keeps the test valid in Debug builds, where the async
+        // state machine is a class and allocates once per publish.)
+        using var one = new EventBus();
+        using var many = new EventBus();
+        one.Subscribe<TickEvent>(_ => { });
+        for (var i = 0; i < 16; i++)
+        {
+            many.Subscribe<TickEvent>(_ => { });
+        }
+
+        Assert.Equal(AllocatedBytesFor100Publishes(one), AllocatedBytesFor100Publishes(many));
+
+        static long AllocatedBytesFor100Publishes(EventBus bus)
+        {
+            // Warm up the JIT and ImmutableList's pooled enumerator stack first.
+            Publish(bus);
+            Publish(bus);
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++)
+            {
+                Publish(bus);
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        // Synchronous handlers complete the publish inline, so everything measured
+        // happens on this thread.
+        static void Publish(EventBus bus)
+            => Assert.True(bus.PublishAsync(new TickEvent(1), CancellationToken.None).IsCompletedSuccessfully);
+    }
+
+    [Fact]
     public async Task Subscribe_SameHandlerTwice_InvokedTwice()
     {
         var count = 0;
@@ -678,7 +717,7 @@ public class EventBusTests : IDisposable
         const int subscribers = 4;
         const int iterations = 500;
 
-        var tasks = new List<Task>(publishers + subscribers);
+        List<Task> tasks = [with(capacity: publishers + subscribers)];
         for (var p = 0; p < publishers; p++)
         {
             tasks.Add(Task.Run(async () =>

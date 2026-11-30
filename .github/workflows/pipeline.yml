@@ -17,7 +17,6 @@ permissions:
   contents: read
 
 env:
-  DOTNET_VERSION: "10.0.x"
   DOTNET_QUALITY: "ga"
   CONFIGURATION: Release
 
@@ -54,10 +53,14 @@ jobs:
           echo "Resolved version: $VERSION"
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
+      # The library and tests target net10.0 and net11.0. The .NET 11 SDK builds
+      # both, but running the net10.0 tests needs the .NET 10 runtime as well.
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6.0.0
+        uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            10.0.x
+            11.0.x
           dotnet-quality: ${{ env.DOTNET_QUALITY }}
 
       - name: Restore
@@ -74,10 +77,14 @@ jobs:
 
       # xunit.v3 4.x runs on Microsoft.Testing.Platform, so the old VSTest flags
       # (--logger trx, --collect "XPlat Code Coverage") no longer apply. Options
-      # after `--` go to the test runner itself.
+      # after `--` go to the test runner itself. The tests run once per target
+      # framework; the per-module layout gives each run its own
+      # TestResults/<project>/<tfm>_<arch>/ directory, so the fixed report names
+      # below cannot overwrite each other.
       - name: Test
         run: >
-          dotnet test --no-build -c ${{ env.CONFIGURATION }} --
+          dotnet test --no-build -c ${{ env.CONFIGURATION }}
+          --results-directory-layout per-module --
           --report-xunit-trx --report-xunit-trx-filename test-results.trx
           --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 
@@ -133,9 +140,9 @@ jobs:
 
     steps:
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6.0.0
+        uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: "11.0.x"
           dotnet-quality: ${{ env.DOTNET_QUALITY }}
 
       - name: Download packages
@@ -164,7 +171,7 @@ jobs:
 
       - name: NuGet login (trusted publishing)
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
 

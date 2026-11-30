@@ -4,8 +4,9 @@
 
 | Version | Supported |
 |---|---|
-| 1.1.x | ✅ |
-| 1.0.x | ❌ — upgrade to 1.1, which is binary-compatible; see [Upgrading to 1.1.0](README.md#upgrading-to-110) |
+| 1.2.x | ✅ |
+| 1.1.x | ❌ — upgrade to 1.2, which is binary-compatible; see [Upgrading to 1.2.0](README.md#upgrading-to-120) |
+| 1.0.x | ❌ — upgrade to 1.2, which is binary-compatible; see [Upgrading to 1.1.0](README.md#upgrading-to-110) and [Upgrading to 1.2.0](README.md#upgrading-to-120) |
 
 Fixes ship as a patch release of the latest version.
 

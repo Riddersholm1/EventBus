@@ -26,6 +26,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
         update-types: ["version-update:semver-major"]
+      # Microsoft.Extensions.* majors track .NET releases, and each target framework references
+      # its own line (net10.0 -> 10.0.x; the library's net11.0 build uses the in-box copy, the
+      # tests reference 11.0.x). A major bump would drag the net10.0 references onto 11.x, so
+      # majors are taken deliberately, together with a new target framework.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
