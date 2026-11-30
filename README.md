@@ -13,9 +13,10 @@ each other.
 - Synchronous **and** asynchronous handlers (single async-first publish API)
 - Thread-safe under concurrent publish/subscribe
 - Deterministic disposal — dispose a subscription, stop receiving events
-- Zero runtime dependencies beyond `Microsoft.Extensions.DependencyInjection.Abstractions`
+- No package dependencies on .NET 11 (the DI abstractions are part of its shared framework); only `Microsoft.Extensions.DependencyInjection.Abstractions` on .NET 10
 - AOT- and trim-compatible
-- .NET 10
+- .NET 10 (LTS) and .NET 11 — the .NET 11 build uses runtime async
+- Value-type events (including C# 15 union types) are delivered without boxing
 - MIT licensed
 
 Works in **Blazor, .NET MAUI, WPF/WinForms, ASP.NET Core, worker services, and
@@ -165,6 +166,53 @@ await bus.PublishAsync(new DerivedEvent(...));  // TEvent is DerivedEvent — th
 Handlers run on the publishing thread's context, so a handler that publishes its
 own event type recurses and will exhaust the stack.
 
+## Event families (C# 15, .NET 11)
+
+Because routing is type-exact, a subscriber that wants to handle a whole family
+of related events subscribes to a type that *is* the family, and the publisher
+names that type. C# 15 gives you two such types, and with either one the
+subscriber's `switch` is checked for exhaustiveness — no fallback arm, and a
+compile-time warning if a new event joins the family but a subscriber doesn't
+handle it.
+
+**A union type** groups otherwise unrelated event records:
+
+```csharp
+public sealed record ItemAdded(string Sku, decimal Price);
+public sealed record ItemRemoved(string Sku, decimal Price);
+public union CartChanged(ItemAdded, ItemRemoved);
+
+bus.Subscribe<CartChanged>(e => _total += e switch
+{
+    ItemAdded added => added.Price,
+    ItemRemoved removed => -removed.Price,
+});
+
+await bus.PublishAsync<CartChanged>(new ItemAdded("apple", 10m));
+```
+
+**A closed hierarchy** does the same for events that share a base record:
+
+```csharp
+public closed record OrderEvent(string OrderId);
+public sealed record OrderPlaced(string OrderId) : OrderEvent(OrderId);
+public sealed record OrderShipped(string OrderId) : OrderEvent(OrderId);
+
+bus.Subscribe<OrderEvent>(e => Log(e switch
+{
+    OrderPlaced placed => $"placed {placed.OrderId}",
+    OrderShipped shipped => $"shipped {shipped.OrderId}",
+}));
+
+await bus.PublishAsync<OrderEvent>(new OrderPlaced("42"));
+```
+
+Name the family type explicitly when publishing (`PublishAsync<CartChanged>(…)`).
+Letting it be inferred — `PublishAsync(new ItemAdded(…))` — routes to
+`ItemAdded` subscribers only, exactly as for any other type. Both features need
+the .NET 11 SDK and runtime in *your* project; the bus itself needs nothing
+special to carry them.
+
 ## Disposal & lifetime
 
 - **Subscription**: `IDisposable`. Dispose it to stop receiving events. Safe
@@ -239,6 +287,27 @@ pattern. Always dispose your subscriptions.
 No, subscription is type-exact. Subscribing to `BaseEvent` does not pick up
 `DerivedEvent : BaseEvent`. This keeps routing fast and the semantics obvious.
 See [Publish semantics](#publish-semantics) for the publishing side of the same rule.
+To handle a family of events in one subscriber, publish them as a union type or
+as the base of a closed hierarchy — see [Event families](#event-families-c-15-net-11).
+
+## Upgrading to 1.2.0
+
+1.2.0 adds a .NET 11 build alongside the .NET 10 one. It is a drop-in upgrade:
+the public API is unchanged (package validation checks this against 1.1.0 on
+every build), and so is the behavior of every handler shape.
+
+- **.NET 11 apps** get the `net11.0` build. It is compiled with
+  [runtime async](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/runtime),
+  so `PublishAsync` is suspended and resumed by the runtime rather than by a
+  compiler-generated state machine. It has no package dependencies at all:
+  .NET 11 ships `Microsoft.Extensions.DependencyInjection.Abstractions` in its
+  shared framework.
+- **.NET 10 apps** keep getting a `net10.0` build that depends on the 10.0 line
+  of `Microsoft.Extensions.DependencyInjection.Abstractions`, so adding or
+  upgrading this package never pulls a .NET 10 app onto 11.x abstractions.
+- On both, a value-type event is now handed to each handler without being boxed,
+  so publishing a `struct` event to synchronous handlers no longer allocates per
+  handler.
 
 ## Upgrading to 1.1.0
 

@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<LangVersion>latest</LangVersion>
 		<BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+		<!-- .NET 11 runtime async: async methods are implemented by the runtime, not by
+		     compiler-generated state machines. -->
+		<Features>$(Features);runtime-async=on</Features>
 	</PropertyGroup>
 
 	<ItemGroup>

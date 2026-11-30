@@ -12,9 +12,17 @@ namespace EventBus;
 /// running without corrupting iteration.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Each subscription is strongly typed to its event (<c>Subscription&lt;TEvent&gt;</c>),
+/// so an event is handed to its handlers as its own type, never as
+/// <see cref="object"/>: value-type events, including C# union types, are delivered
+/// without boxing.
+/// </para>
+/// <para>
 /// This type is internal; consume the bus through <see cref="IEventBus"/>.
 /// It is made visible to the test assembly via <c>InternalsVisibleTo</c>
 /// for white-box testing of disposal semantics.
+/// </para>
 /// </remarks>
 internal sealed class EventBus : IEventBus, IDisposable
 {
@@ -25,30 +33,21 @@ internal sealed class EventBus : IEventBus, IDisposable
     public IDisposable Subscribe<TEvent>(Action<TEvent> handler) where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(handler);
-
-        var subscription = new SyncSubscription<TEvent>(this, handler);
-        AddSubscription(typeof(TEvent), subscription);
-        return subscription;
+        return AddSubscription<TEvent>(handler);
     }
 
     /// <inheritdoc />
     public IDisposable Subscribe<TEvent>(Func<TEvent, Task> handler) where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(handler);
-
-        var subscription = new TaskSubscription<TEvent>(this, handler);
-        AddSubscription(typeof(TEvent), subscription);
-        return subscription;
+        return AddSubscription<TEvent>(handler);
     }
 
     /// <inheritdoc />
     public IDisposable Subscribe<TEvent>(Func<TEvent, CancellationToken, Task> handler) where TEvent : notnull
     {
         ArgumentNullException.ThrowIfNull(handler);
-
-        var subscription = new AsyncSubscription<TEvent>(this, handler);
-        AddSubscription(typeof(TEvent), subscription);
-        return subscription;
+        return AddSubscription<TEvent>(handler);
     }
 
     /// <inheritdoc />
@@ -63,12 +62,17 @@ internal sealed class EventBus : IEventBus, IDisposable
         }
 
         List<Exception>? errors = null;
-        foreach (Subscription subscription in snapshot)
+        foreach (Subscription entry in snapshot)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 throw Cancelled(errors, cancellationToken);
             }
+
+            // Only AddSubscription<TEvent> writes under typeof(TEvent), so every entry
+            // here is a Subscription<TEvent> and the cast cannot fail. It is what lets
+            // the event reach the handler unboxed.
+            var subscription = (Subscription<TEvent>)entry;
 
             try
             {
@@ -134,32 +138,37 @@ internal sealed class EventBus : IEventBus, IDisposable
             : new OperationCanceledException(token);
 
     /// <summary>
-    /// Adds a subscription, throwing <see cref="ObjectDisposedException"/>
-    /// if the bus was disposed concurrently. The disposed check is performed
+    /// Creates and adds a subscription, throwing <see cref="ObjectDisposedException"/>
+    /// if the bus was disposed concurrently. The disposed check is repeated
     /// after insertion so that a concurrent <see cref="IDisposable.Dispose"/>
     /// that cleared the dictionary between the check and the insert cannot
     /// silently leak a subscription.
     /// </summary>
-    private void AddSubscription(Type eventType, Subscription subscription)
+    /// <remarks>
+    /// Each <c>Subscribe</c> overload passes its delegate straight through; the
+    /// implicit union conversion picks the matching <see cref="Handler{TEvent}"/> case.
+    /// </remarks>
+    private Subscription<TEvent> AddSubscription<TEvent>(Handler<TEvent> handler) where TEvent : notnull
     {
         ThrowIfDisposed();
 
+        var subscription = new Subscription<TEvent>(this, handler);
         _subscriptions.AddOrUpdate(
-            eventType,
-            static (_, state) => ImmutableList.Create(state),
+            typeof(TEvent),
+            static (_, state) => [state],
             static (_, existing, state) => existing.Add(state),
             subscription);
 
         // If Dispose() ran between ThrowIfDisposed and AddOrUpdate, the
         // subscription was re-added to an already-cleared dictionary.
-        // Detect that and roll back.
-        if (Volatile.Read(ref _disposed) != 1)
+        // Detect that, roll back, and report the disposal.
+        if (Volatile.Read(ref _disposed) == 1)
         {
-            return;
+            _subscriptions.Clear();
+            ThrowIfDisposed();
         }
 
-        _subscriptions.Clear();
-        ThrowIfDisposed();
+        return subscription;
     }
 
     private void RemoveSubscription(Type eventType, Subscription subscription)
@@ -203,27 +212,30 @@ internal sealed class EventBus : IEventBus, IDisposable
     }
 
     /// <summary>
-    /// Base class for subscription tokens. Disposing a subscription removes
-    /// it from the owning <see cref="EventBus"/>.
+    /// The three handler shapes a subscriber can register. A handler is exactly
+    /// one of them.
+    /// </summary>
+    /// <remarks>
+    /// Being a C# union, every <c>switch</c> over it is checked for exhaustiveness: a
+    /// new handler shape (a <see cref="ValueTask"/>-returning one, say) cannot be
+    /// added here without the compiler flagging
+    /// <see cref="Subscription{TEvent}.InvokeAsync"/> until it handles it.
+    /// </remarks>
+    private union Handler<TEvent>(
+        Action<TEvent>,
+        Func<TEvent, Task>,
+        Func<TEvent, CancellationToken, Task>) where TEvent : notnull;
+
+    /// <summary>
+    /// Untyped base of <see cref="Subscription{TEvent}"/>, so subscriptions for
+    /// every event type can share one dictionary. Disposing a subscription
+    /// removes it from the owning <see cref="EventBus"/>.
     /// </summary>
     private abstract class Subscription(EventBus bus) : IDisposable
     {
         private int _disposed;
 
         protected abstract Type EventType { get; }
-
-        public abstract Task InvokeAsync(object @event, CancellationToken cancellationToken);
-
-        /// <summary>
-        /// Creates the exception thrown when a <see cref="Task"/>-returning handler hands back
-        /// <see langword="null"/> — almost always an unstubbed mock. Without
-        /// this the caller would see an opaque <see cref="NullReferenceException"/>
-        /// with no indication of which handler was at fault.
-        /// </summary>
-        protected static InvalidOperationException NullTask(Type eventType)
-            => new($"An asynchronous handler for event type '{eventType}' returned a null Task. " +
-                   "Handlers must return a non-null Task; a null return usually means the handler " +
-                   "is an unconfigured test double.");
 
         public void Dispose()
         {
@@ -236,33 +248,39 @@ internal sealed class EventBus : IEventBus, IDisposable
         }
     }
 
-    private sealed class SyncSubscription<TEvent>(EventBus bus, Action<TEvent> handler)
+    private sealed class Subscription<TEvent>(EventBus bus, Handler<TEvent> handler)
         : Subscription(bus) where TEvent : notnull
     {
         protected override Type EventType => typeof(TEvent);
 
-        public override Task InvokeAsync(object @event, CancellationToken cancellationToken)
+        /// <summary>
+        /// Runs the handler. A synchronous handler runs inline and yields an
+        /// already-completed task, so a publish with only synchronous handlers
+        /// completes synchronously.
+        /// </summary>
+        public Task InvokeAsync(TEvent eventData, CancellationToken cancellationToken) => handler switch
         {
-            handler((TEvent)@event);
+            Action<TEvent> sync => InvokeSync(sync, eventData),
+            Func<TEvent, Task> task => task(eventData) ?? throw NullTask(),
+            Func<TEvent, CancellationToken, Task> taskWithToken =>
+                taskWithToken(eventData, cancellationToken) ?? throw NullTask(),
+        };
+
+        private static Task InvokeSync(Action<TEvent> handler, TEvent eventData)
+        {
+            handler(eventData);
             return Task.CompletedTask;
         }
-    }
 
-    private sealed class TaskSubscription<TEvent>(EventBus bus, Func<TEvent, Task> handler)
-        : Subscription(bus) where TEvent : notnull
-    {
-        protected override Type EventType => typeof(TEvent);
-
-        public override Task InvokeAsync(object @event, CancellationToken cancellationToken)
-            => handler((TEvent)@event) ?? throw NullTask(typeof(TEvent));
-    }
-
-    private sealed class AsyncSubscription<TEvent>(EventBus bus, Func<TEvent, CancellationToken, Task> handler)
-        : Subscription(bus) where TEvent : notnull
-    {
-        protected override Type EventType => typeof(TEvent);
-
-        public override Task InvokeAsync(object @event, CancellationToken cancellationToken)
-            => handler((TEvent)@event, cancellationToken) ?? throw NullTask(typeof(TEvent));
+        /// <summary>
+        /// Creates the exception thrown when a <see cref="Task"/>-returning handler hands back
+        /// <see langword="null"/> — almost always an unstubbed mock. Without
+        /// this the caller would see an opaque <see cref="NullReferenceException"/>
+        /// with no indication of which handler was at fault.
+        /// </summary>
+        private static InvalidOperationException NullTask()
+            => new($"An asynchronous handler for event type '{typeof(TEvent)}' returned a null Task. " +
+                   "Handlers must return a non-null Task; a null return usually means the handler " +
+                   "is an unconfigured test double.");
     }
 }

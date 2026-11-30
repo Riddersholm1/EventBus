@@ -6,7 +6,9 @@ deliver it twice, or deliver it to the wrong user. The bar for correctness is se
 
 ## Getting set up
 
-You need the **.NET 10 SDK**.
+You need the **.NET 11 SDK** (`global.json` asks for 11.0.100 or any later 11.0 SDK) and the **.NET 10
+runtime**: the library and the tests target both `net10.0` and `net11.0`, and `dotnet test` runs the
+suite once for each.
 
 ```sh
 dotnet build -warnaserror                    # what CI runs; zero warnings expected
@@ -17,6 +19,11 @@ dotnet run --project test/EventBus.TestApp   # Blazor Server demo, for checking 
 The library project sets `AnalysisLevel` to `latest-recommended` and turns on the trimming and NativeAOT
 analyzers (`IsAotCompatible`), because the README promises both. CI builds with `-warnaserror`, so
 build the same way locally: a warning is a build failure, not a suggestion.
+
+The `net11.0` build is compiled with runtime async (`<Features>runtime-async=on</Features>`) and may use
+C# 15 union types natively; the `net10.0` build gets the two union runtime types from
+[`src/EventBus/Polyfills`](src/EventBus/Polyfills). C# features that need further .NET 11 runtime
+types — `closed` hierarchies, for instance — can only be used in code that `net10.0` does not compile.
 
 ## What a good change looks like
 

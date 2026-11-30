@@ -1,6 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<!-- net10.0 keeps .NET 10 (LTS) consumers on the same package line; net11.0 is
+		     compiled against the .NET 11 BCL, which supplies the union-type runtime
+		     support natively (net10.0 gets an internal polyfill, see Polyfills/). -->
+		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<LangVersion>latest</LangVersion>
@@ -17,7 +20,7 @@
 		<!-- NuGet package metadata -->
 		<PackageId>Riddersholm.EventBus</PackageId>
 		<!-- Source of truth for local builds. CI overrides this from the release tag. -->
-		<Version>1.1.0</Version>
+		<Version>1.2.0</Version>
 		<Authors>Jesper Bruhn Riddersholm</Authors>
 		<Company>Jesper Bruhn Riddersholm</Company>
 		<Product>EventBus</Product>
@@ -42,9 +45,23 @@
 		<None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
-		<PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
+	<!-- .NET 11 runtime async: on net11.0 every async method is compiled as a runtime-implemented
+	     async method instead of a compiler-generated state machine, so suspension and resumption
+	     are handled by the runtime itself (lower overhead, shorter live stack traces, and
+	     debugger stepping across awaits).
+	     The .NET 10 runtime only has an experimental preview of this, so net10.0 keeps the
+	     classic state machines. -->
+	<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+		<Features>$(Features);runtime-async=on</Features>
+	</PropertyGroup>
+
+	<!-- .NET 11 ships Microsoft.Extensions.DependencyInjection.Abstractions in the
+	     Microsoft.NETCore.App shared framework, so net11.0 needs no package at all (NuGet would
+	     prune the reference anyway). net10.0 takes the 10.0 line, so a .NET 10 app is never
+	     pulled onto 11.x abstractions just by adding this package.
+	     Source Link for GitHub is bundled with the .NET SDK (8+), so it needs no package either. -->
+	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
 	</ItemGroup>
 
 	<ItemGroup>

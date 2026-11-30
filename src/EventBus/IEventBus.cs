@@ -111,6 +111,14 @@ public interface IEventBus
     /// inferred from a concrete event to get the expected routing.
     /// </para>
     /// <para>
+    /// To have one subscriber handle a family of related events, make
+    /// <typeparamref name="TEvent"/> a C# union type or the base of a
+    /// <c>closed</c> hierarchy and name it explicitly when publishing —
+    /// <c>PublishAsync&lt;CartEvent&gt;(new ItemAdded(…))</c>. Subscribers of
+    /// <c>CartEvent</c> can then <c>switch</c> over it with compiler-checked
+    /// exhaustiveness.
+    /// </para>
+    /// <para>
     /// Handlers run on the publishing thread's context; a handler that publishes
     /// its own event type recurses and will exhaust the stack.
     /// </para>
