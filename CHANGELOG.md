@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-06
+
+No change to the library: this release ships the new package page and icon to nuget.org.
+
+### Added
+
+- A package icon, in the same style as the other Riddersholm packages.
+
+### Changed
+
+- The README is a short overview, which is also the nuget.org package page. Reference material moved
+  to [docs/](docs/), the former FAQ to [docs/design-decisions.md](docs/design-decisions.md), and the
+  upgrade guides into this changelog.
+- The package's release notes link to this changelog.
+
 ## [1.2.0] — 2026-11-30
 
 A drop-in upgrade: the public API is unchanged (package validation checks it against 1.1.0 on every
@@ -62,7 +77,8 @@ instead.
 
 The first release in this repository.
 
-[Unreleased]: https://github.com/Riddersholm1/EventBus/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Riddersholm1/EventBus/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Riddersholm1/EventBus/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Riddersholm1/EventBus/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Riddersholm1/EventBus/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Riddersholm1/EventBus/releases/tag/v1.0.0
