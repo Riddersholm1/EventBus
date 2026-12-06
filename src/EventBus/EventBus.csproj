@@ -20,7 +20,7 @@
 		<!-- NuGet package metadata -->
 		<PackageId>Riddersholm.EventBus</PackageId>
 		<!-- Source of truth for local builds. CI overrides this from the release tag. -->
-		<Version>1.2.0</Version>
+		<Version>1.2.1</Version>
 		<Authors>Jesper Bruhn Riddersholm</Authors>
 		<Company>Jesper Bruhn Riddersholm</Company>
 		<Product>EventBus</Product>
@@ -29,6 +29,8 @@
 		<PackageTags>event-bus;event-aggregator;messaging;pub-sub;mediator;in-process;blazor;maui;wpf;aspnetcore</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<PackageIcon>icon.png</PackageIcon>
+		<PackageReleaseNotes>See the CHANGELOG for this release: https://github.com/Riddersholm1/EventBus/blob/main/CHANGELOG.md</PackageReleaseNotes>
 		<PackageProjectUrl>https://github.com/Riddersholm1/EventBus</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/Riddersholm1/EventBus</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
@@ -43,6 +45,7 @@
 	<ItemGroup>
 		<None Include="..\..\README.md" Pack="true" PackagePath="\" />
 		<None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+		<None Include="..\..\assets\icon.png" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
 	<!-- .NET 11 runtime async: on net11.0 every async method is compiled as a runtime-implemented
