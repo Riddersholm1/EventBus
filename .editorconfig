@@ -1,0 +1,36 @@
+root = true
+
+# ---------------------------------------------------------------- all files
+[*]
+charset = utf-8
+# LF, matching .gitattributes (`* text=auto eol=lf`). These two files must agree
+# or every save on one platform rewrites files checked out on another; .cmd and
+# .bat opt back into CRLF below, and .gitattributes marks them the same way.
+end_of_line = lf
+indent_style = space
+indent_size = 4
+tab_width = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+# Two trailing spaces is a hard line break in Markdown.
+trim_trailing_whitespace = false
+
+[*.sh]
+end_of_line = lf
+
+[*.{cmd,bat}]
+end_of_line = crlf
+
+[*.{yml,yaml,json,jsonc,json5}]
+indent_size = 2
+
+[*.{csproj,vbproj,vcxproj,proj,nativeproj,locproj,builds,props,targets,config,nuspec,xml,stylecop,resx,resw,ruleset,xsd,dtd,sql,appxmanifest}]
+indent_size = 2
+
+# Razor / markup
+[*.{axaml,cshtml,htm,html,paml,razor,xaml,xamlx,xoml}]
+indent_style = space
+indent_size = 4
+tab_width = 4

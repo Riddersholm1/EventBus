@@ -31,7 +31,7 @@ types — `closed` hierarchies, for instance — can only be used in code that `
 one that demonstrably fails first. A test that asserts the wrong behaviour is worse than no test, and
 writing the test first is the only reliable defence.
 
-**Keep the guarantees the README makes.** In particular:
+**Keep the documented guarantees.** In particular:
 
 - Handlers run *sequentially, in subscription order*. A handler that throws does not stop the others,
   and every exception is surfaced — never swallowed, including when the publish is cancelled.
@@ -46,7 +46,7 @@ it does it that way, and especially why an obvious-looking alternative is wrong.
 
 ## Things that will be pushed back on
 
-The README's FAQ and *Why is publish async-only?* record the reasoning behind most of these:
+[docs/design-decisions.md](docs/design-decisions.md) records the reasoning behind most of these:
 
 - A synchronous `Publish`. It would have to block on, or fire and forget, any async handler.
 - Routing to base-type subscribers, or weak references to subscribers.
@@ -57,7 +57,7 @@ The README's FAQ and *Why is publish async-only?* record the reasoning behind mo
 If your change contradicts one of these, that is fine — but argue the decision in the issue or pull
 request; do not route around it.
 
-## Public API and versioning
+## Versioning and breaking changes
 
 EventBus follows semantic versioning. Two things check it:
 
@@ -69,12 +69,15 @@ EventBus follows semantic versioning. Two things check it:
   writes the accepted differences to a `CompatibilitySuppressions.xml` next to the project, and commit
   that file with the change.
 - **You.** Package validation cannot see behaviour. 1.1.0's new `Subscribe` overload was
-  binary-compatible, but it changed which overload existing source binds to when recompiled, so the
-  README gained an *Upgrading to 1.1.0* section. Do the same for any change existing code can observe.
+  binary-compatible, but it changed which overload existing source binds to when recompiled, so its
+  changelog entry gained an *Upgrading to 1.1.0* section. Do the same for any change existing code can
+  observe.
 
 `IEventBus` is an interface that consumers implement too, typically as test doubles. A new member
 breaks every one of them unless it has a default implementation, as `Subscribe(Func<TEvent, Task>)`
 does.
+
+Record every user-visible change under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 
 ## Commit messages
 
@@ -88,12 +91,12 @@ Riddersholm.Money:
 
 1. Set `<Version>` in [`src/EventBus/EventBus.csproj`](src/EventBus/EventBus.csproj) to the version you
    are releasing and merge that to `main`. It is the version local builds get; CI overrides it from the
-   tag.
+   tag. In the same change, move the `Unreleased` entries in [CHANGELOG.md](CHANGELOG.md) under a
+   heading for the version, dated today.
 2. Tag the merge commit — `git tag v1.2.0 && git push origin v1.2.0`.
 3. **Publish a GitHub Release for that tag.** This is what triggers the publish job in
-   [`pipeline.yml`](.github/workflows/pipeline.yml); the tag alone does nothing. There is no CHANGELOG
-   file, so the release notes are the record of what changed. Tick *Set as a pre-release* for an
-   `-rc`/`-beta` version.
+   [`pipeline.yml`](.github/workflows/pipeline.yml); the tag alone does nothing. Use the changelog
+   entry as the release notes, and tick *Set as a pre-release* for an `-rc`/`-beta` version.
 4. Once a stable release is on nuget.org, raise `PackageValidationBaselineVersion` to it.
 
 The release run builds with `-warnaserror`, runs the tests and packs (with package validation) before
@@ -114,12 +117,12 @@ up; for reference, the nuget.org policy (*your profile → Trusted Publishing*) 
 | Workflow file | `pipeline.yml` |
 | Environment | *(empty)* |
 
-The repository **variable** `NUGET_USER` (Settings → Secrets and variables → Actions → *Variables*)
-holds the nuget.org profile name that owns the policy. The publish job checks for it before logging in,
-and renaming or moving `pipeline.yml` breaks the match until the policy is updated.
+### Repository settings
 
-The optional **`CODECOV_TOKEN`** secret enables the coverage upload; the step never fails the build
-without it.
+- **`NUGET_USER`** variable (Settings → Secrets and variables → Actions → *Variables*) — the nuget.org
+  profile name that owns the policy. The publish job checks for it before logging in, and renaming or
+  moving `pipeline.yml` breaks the match until the policy is updated.
+- **`CODECOV_TOKEN`** secret — enables the coverage upload. The step never fails the build without it.
 
 ## Reporting a security issue
 

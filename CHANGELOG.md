@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.2.0] — 2026-11-30
+
+A drop-in upgrade: the public API is unchanged (package validation checks it against 1.1.0 on every
+build), and so is the behaviour of every handler shape.
+
+### Added
+
+- **A `net11.0` build alongside `net10.0`.** It is compiled with
+  [runtime async](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/runtime), so
+  `PublishAsync` is suspended and resumed by the runtime rather than by a compiler-generated state
+  machine. It has no package dependencies at all: .NET 11 ships
+  `Microsoft.Extensions.DependencyInjection.Abstractions` in its shared framework.
+- **Event families on .NET 11.** Union types and closed hierarchies can be published as one event type,
+  with exhaustive `switch`es in the subscriber. See [docs/event-families.md](docs/event-families.md).
+
+### Changed
+
+- **Value-type events are no longer boxed.** On both targets a value-type event is handed to each
+  handler without being boxed, so publishing a `struct` event to synchronous handlers no longer
+  allocates per handler.
+- The `net10.0` build depends on the 10.0 line of `Microsoft.Extensions.DependencyInjection.Abstractions`
+  (10.0.15), so adding or upgrading this package never pulls a .NET 10 app onto 11.x abstractions.
+- Microsoft.SourceLink.GitHub is no longer referenced; the SDK bundles it.
+- The repository builds with the .NET 11 SDK (`global.json` 11.0.100) and CI tests on both runtimes.
+
+## [1.1.0] — 2026-09-15
+
+### Added
+
+- A `Subscribe<TEvent>(Func<TEvent, Task>)` overload, with a default implementation on `IEventBus`.
+
+### Changed
+
+- Hardened the event aggregator for production use.
+- Releases publish to NuGet with trusted publishing.
+
+### Upgrading to 1.1.0
+
+The new overload is binary-compatible, but it changes which overload some source binds to when you
+**recompile**:
+
+- `Subscribe<T>(async e => …)` previously bound to `Action<T>`, making it an `async void` handler — never
+  awaited, and its exceptions unobservable (in Blazor Server, enough to tear down the circuit). It now
+  binds to `Func<T, Task>` and is awaited properly. This is the point of the change.
+- `Subscribe<T>(e => SomeTaskReturningMethod(e))` moves the same way, from fire-and-forget to awaited.
+- Statement lambdas that return nothing (`e => { _value = e.N; }`) and the two-parameter form
+  (`async (e, ct) => …`) are unaffected.
+
+If you were relying on a handler *not* being awaited, start it explicitly inside a synchronous handler
+instead.
+
+## [1.0.0] — 2026-08-01
+
+The first release in this repository.
+
+[Unreleased]: https://github.com/Riddersholm1/EventBus/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Riddersholm1/EventBus/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/Riddersholm1/EventBus/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/Riddersholm1/EventBus/releases/tag/v1.0.0
