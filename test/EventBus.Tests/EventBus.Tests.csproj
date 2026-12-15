@@ -29,11 +29,11 @@
 
 	<!-- Mirror the library: test each target against its own Microsoft.Extensions line. -->
 	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
 	</ItemGroup>
 
     <ItemGroup>
