@@ -64,7 +64,7 @@
 	     pulled onto 11.x abstractions just by adding this package.
 	     Source Link for GitHub is bundled with the .NET SDK (8+), so it needs no package either. -->
 	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
 	</ItemGroup>
 
 	<ItemGroup>
