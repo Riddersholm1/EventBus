@@ -16,6 +16,9 @@ concurrency:
 permissions:
   contents: read
 
+# Actions are pinned to commits, because a tag can be moved to different code after it was reviewed and
+# the publish job can mint a NuGet API key. Dependabot updates the commit and the version comment together.
+
 env:
   DOTNET_QUALITY: "ga"
   CONFIGURATION: Release
@@ -24,10 +27,11 @@ jobs:
   build-test-pack:
     name: Build, Test & Pack
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # full history for SourceLink / versioning
 
@@ -37,12 +41,19 @@ jobs:
       # rejects an assembly version lower than it.
       - name: Resolve version
         id: version
+        env:
+          # Through the environment, not pasted into the script: a tag name may contain shell syntax.
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
+          set -euo pipefail
           VERSION="${TAG#v}"
 
           if [ -z "$VERSION" ]; then
             VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/EventBus/EventBus.csproj | head -1)
+          elif ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            # A published version can never be deleted, so a tag that is not one must stop the release.
+            echo "::error::Release tag '$TAG' is not a version. Expected v<major>.<minor>.<patch>[-prerelease], e.g. v1.2.0 or v1.2.0-rc.1."
+            exit 1
           fi
 
           if [ -z "$VERSION" ]; then
@@ -51,12 +62,12 @@ jobs:
           fi
 
           echo "Resolved version: $VERSION"
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
 
       # The library and tests target net10.0 and net11.0. The .NET 11 SDK builds
       # both, but running the net10.0 tests needs the .NET 10 runtime as well.
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6.1.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
             10.0.x
@@ -90,14 +101,15 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: "**/*.trx"
+          if-no-files-found: error
 
       - name: Upload coverage to Codecov
         if: always()
-        uses: codecov/codecov-action@v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: "**/coverage.cobertura.xml"
@@ -113,22 +125,25 @@ jobs:
           /p:Version=${{ steps.version.outputs.VERSION }}
 
       - name: Upload NuGet package
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget-packages
           path: ./artifacts/*.nupkg
+          if-no-files-found: error
 
       - name: Upload symbol package
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget-symbols
           path: ./artifacts/*.snupkg
+          if-no-files-found: error
 
   publish:
     name: Publish to NuGet.org
     needs: build-test-pack
     if: github.event_name == 'release' && github.event.action == 'published'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     # Trusted publishing swaps a GitHub OIDC token for a short-lived NuGet API
     # key, so no long-lived secret is stored here. `id-token: write` is what lets
@@ -140,19 +155,19 @@ jobs:
 
     steps:
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6.1.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "11.0.x"
           dotnet-quality: ${{ env.DOTNET_QUALITY }}
 
       - name: Download packages
-        uses: actions/download-artifact@v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nuget-packages
           path: ./artifacts
 
       - name: Download symbols
-        uses: actions/download-artifact@v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nuget-symbols
           path: ./artifacts
@@ -171,7 +186,7 @@ jobs:
 
       - name: NuGet login (trusted publishing)
         id: nuget-login
-        uses: NuGet/login@v1.2.0
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER }}
 
