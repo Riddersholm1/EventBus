@@ -7,6 +7,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+The public API is unchanged. Upgrade from 1.2.0 or 1.2.1 if you use Blazor WebAssembly on .NET 11.
+
+### Fixed
+
+- **`PublishAsync` works in Blazor WebAssembly on .NET 11 again.** In 1.2.0 and 1.2.1 the first publish
+  threw `InvalidProgramException`. Their `net11.0` build was compiled with .NET 11 runtime async, which
+  Mono, the runtime behind Blazor WebAssembly, cannot execute. The library no longer uses it. .NET 10
+  apps, and .NET 11 apps on the ordinary runtime, were not affected.
+- **Every handler runs on the publisher's context, as documented.** Once a handler had suspended, the
+  ones after it ran on a thread-pool thread, so a handler that updated the UI in WPF, WinForms, MAUI or
+  Blazor Server could throw because an unrelated subscriber had awaited something. See *Upgrading* below.
+
+### Changed
+
+- **Publishing is roughly twice as fast.** The bus iterates an array instead of a tree-shaped
+  `ImmutableList`. Subscribing and unsubscribing now copy that array, which costs more only with
+  thousands of live subscribers to one event type.
+- The documentation says that a subscription disposed during a publish can still receive that event, and
+  the Blazor example returns its `InvokeAsync` task, so the bus awaits it and surfaces its exceptions.
+
+### Upgrading
+
+If you *block* on a publish from a UI thread, with `.Wait()` or `.Result`, change it to `await`. It
+could already deadlock when a handler awaited without `ConfigureAwait(false)`; now it does whenever any
+handler suspends. Code that awaits the publish, and code with no synchronization context (ASP.NET Core,
+workers, console apps), needs no change.
+
 ## [1.2.1] — 2026-12-06
 
 No change to the library: this release ships the new package page and icon to nuget.org.

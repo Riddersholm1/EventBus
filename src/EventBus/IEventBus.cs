@@ -27,8 +27,8 @@ namespace EventBus;
 /// order they were subscribed; asynchronous handlers are awaited sequentially by
 /// <see cref="PublishAsync{TEvent}(TEvent, CancellationToken)"/>. Synchronous
 /// handlers (registered via the <see cref="Action{T}"/> overload of
-/// <see cref="Subscribe{TEvent}(Action{TEvent})"/>) execute inline on the
-/// publishing thread.
+/// <see cref="Subscribe{TEvent}(Action{TEvent})"/>) execute inline. Every handler runs
+/// on the publisher's <see cref="SynchronizationContext"/>.
 /// </para>
 /// </remarks>
 public interface IEventBus
@@ -46,7 +46,8 @@ public interface IEventBus
     /// <param name="handler">The callback invoked each time an event of this type is published.</param>
     /// <returns>
     /// A subscription token. Dispose it to unsubscribe. The token is safe to
-    /// dispose multiple times.
+    /// dispose multiple times. A publish already in progress can still deliver its
+    /// event to the handler once more.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
     /// <exception cref="ObjectDisposedException">The bus has been disposed.</exception>
@@ -119,8 +120,13 @@ public interface IEventBus
     /// exhaustiveness.
     /// </para>
     /// <para>
-    /// Handlers run on the publishing thread's context; a handler that publishes
-    /// its own event type recurses and will exhaust the stack.
+    /// Every handler runs on the publisher's <see cref="SynchronizationContext"/>, also
+    /// after an earlier handler has suspended, so a publish from a UI thread keeps its
+    /// handlers there. Await the returned task rather than blocking on it: blocking the
+    /// UI thread deadlocks as soon as a handler suspends.
+    /// </para>
+    /// <para>
+    /// A handler that publishes its own event type recurses and will exhaust the stack.
     /// </para>
     /// </remarks>
     /// <typeparam name="TEvent">The event type.</typeparam>

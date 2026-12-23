@@ -612,7 +612,7 @@ public class EventBusTests : IDisposable
 
         static long AllocatedBytesFor100Publishes(EventBus bus)
         {
-            // Warm up the JIT and ImmutableList's pooled enumerator stack first.
+            // Warm up the JIT first.
             Publish(bus);
             Publish(bus);
 

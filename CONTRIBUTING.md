@@ -20,10 +20,14 @@ The library project sets `AnalysisLevel` to `latest-recommended` and turns on th
 analyzers (`IsAotCompatible`), because the README promises both. CI builds with `-warnaserror`, so
 build the same way locally: a warning is a build failure, not a suggestion.
 
-The `net11.0` build is compiled with runtime async (`<Features>runtime-async=on</Features>`) and may use
-C# 15 union types natively; the `net10.0` build gets the two union runtime types from
-[`src/EventBus/Polyfills`](src/EventBus/Polyfills). C# features that need further .NET 11 runtime
-types — `closed` hierarchies, for instance — can only be used in code that `net10.0` does not compile.
+The library is **not** compiled with .NET 11 runtime async (`<Features>runtime-async=on</Features>`), and
+must not be: Blazor WebAssembly runs on Mono, which cannot execute it. `PackagedAssemblyTests` guards
+this.
+
+The `net11.0` build may use C# 15 union types natively; the `net10.0` build gets the two union runtime
+types from [`src/EventBus/Polyfills`](src/EventBus/Polyfills). C# features that need further .NET 11
+runtime types — `closed` hierarchies, for instance — can only be used in code that `net10.0` does not
+compile.
 
 ## What a good change looks like
 
@@ -39,6 +43,8 @@ writing the test first is the only reliable defence.
   snapshot. A change to that code needs a test that exercises the race, and a comment explaining the
   memory ordering it relies on, as `AddSubscription` and `ThrowIfDisposed` have.
 - When every handler is synchronous, `PublishAsync` completes synchronously.
+- Every handler runs on the publisher's `SynchronizationContext`, also after an earlier handler has
+  suspended. That is why the library does not use `ConfigureAwait(false)` there.
 - No reflection-based dispatch: the library must stay trimming- and NativeAOT-safe.
 
 **Explain the "why" in comments, not the "what".** The code says what it does. Comments should say why
@@ -63,7 +69,7 @@ EventBus follows semantic versioning. Two things check it:
 
 - **Package validation.** `EnablePackageValidation` and `PackageValidationBaselineVersion` in
   [`src/EventBus/EventBus.csproj`](src/EventBus/EventBus.csproj) make every `dotnet pack` download that
-  published release (today `1.2.0`) and compare the new package with it. Removing or changing a
+  published release (today `1.2.1`) and compare the new package with it. Removing or changing a
   published member fails the pack with `CP0002` and similar errors, naming the member. A major release
   is the one place to accept a break: pack once with `-p:ApiCompatGenerateSuppressionFile=true`, which
   writes the accepted differences to a `CompatibilitySuppressions.xml` next to the project, and commit

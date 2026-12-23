@@ -20,7 +20,7 @@ private async Task IncrementAsync()
 
 | Handler kind | Behavior |
 | ------------ | -------- |
-| `Action<TEvent>` | Invoked inline on the publishing thread |
+| `Action<TEvent>` | Invoked inline |
 | `Func<TEvent, Task>` | Awaited before the next handler runs |
 | `Func<TEvent, CancellationToken, Task>` | Awaited before the next handler runs, receives the publisher's token |
 
@@ -38,8 +38,16 @@ await bus.PublishAsync(e);              // TEvent is BaseEvent — DerivedEvent 
 await bus.PublishAsync(new DerivedEvent(...));  // TEvent is DerivedEvent — these do
 ```
 
-Handlers run on the publishing thread's context, so a handler that publishes its
-own event type recurses and will exhaust the stack.
+**Every handler runs on the publisher's context.** If you publish from a UI thread
+(WPF, WinForms, MAUI) or a Blazor component, each handler runs there too, including
+the ones after a handler that awaited something. Where there is no such context, as
+in ASP.NET Core or a console app, a handler may resume on any thread-pool thread.
+
+That also means you should `await` the publish. Blocking on it from a UI thread, with
+`.Wait()` or `.Result`, deadlocks as soon as a handler suspends, because the rest of the
+publish is waiting for the thread you are blocking.
+
+A handler that publishes its own event type recurses and will exhaust the stack.
 
 ## Cancellation
 
@@ -68,8 +76,10 @@ catch (OperationCanceledException ex) when (ex.InnerException is AggregateExcept
 
 The bus is safe for concurrent use:
 
-- Subscriptions are stored in a `ConcurrentDictionary<Type, ImmutableList<…>>`.
 - `PublishAsync` takes a lock-free snapshot before iterating, so handlers that
   subscribe/unsubscribe during publication don't corrupt the iteration.
 - Subscribers added *during* a publish will see subsequent events but may not
   see the publish already in flight — the usual event-aggregator guarantee.
+- Likewise, a subscription disposed *during* a publish can still receive that one
+  event, because the snapshot includes it. See
+  [Subscribing](subscribing.md#disposal-and-lifetime).
