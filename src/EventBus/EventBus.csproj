@@ -15,7 +15,7 @@
 
 		<!-- Fail the build on any accidental break of the published API surface. -->
 		<EnablePackageValidation>true</EnablePackageValidation>
-		<PackageValidationBaselineVersion>1.2.1</PackageValidationBaselineVersion>
+		<PackageValidationBaselineVersion>1.3.0</PackageValidationBaselineVersion>
 
 		<!-- NuGet package metadata -->
 		<PackageId>Riddersholm.EventBus</PackageId>
