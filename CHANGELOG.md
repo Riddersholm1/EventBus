@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-24
+
 The public API is unchanged. Upgrade from 1.2.0 or 1.2.1 if you use Blazor WebAssembly on .NET 11.
 
 ### Fixed
@@ -27,7 +29,7 @@ The public API is unchanged. Upgrade from 1.2.0 or 1.2.1 if you use Blazor WebAs
 - The documentation says that a subscription disposed during a publish can still receive that event, and
   the Blazor example returns its `InvokeAsync` task, so the bus awaits it and surfaces its exceptions.
 
-### Upgrading
+### Upgrading to 1.3.0
 
 If you *block* on a publish from a UI thread, with `.Wait()` or `.Result`, change it to `await`. It
 could already deadlock when a handler awaited without `ConfigureAwait(false)`; now it does whenever any
@@ -104,7 +106,8 @@ instead.
 
 The first release in this repository.
 
-[Unreleased]: https://github.com/Riddersholm1/EventBus/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Riddersholm1/EventBus/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Riddersholm1/EventBus/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Riddersholm1/EventBus/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Riddersholm1/EventBus/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Riddersholm1/EventBus/compare/v1.0.0...v1.1.0

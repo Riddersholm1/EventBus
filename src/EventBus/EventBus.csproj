@@ -20,7 +20,7 @@
 		<!-- NuGet package metadata -->
 		<PackageId>Riddersholm.EventBus</PackageId>
 		<!-- Source of truth for local builds. CI overrides this from the release tag. -->
-		<Version>1.2.1</Version>
+		<Version>1.3.0</Version>
 		<Authors>Jesper Bruhn Riddersholm</Authors>
 		<Company>Jesper Bruhn Riddersholm</Company>
 		<Product>EventBus</Product>
