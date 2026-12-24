@@ -6,8 +6,8 @@ namespace EventBus;
 /// <summary>
 /// Default <see cref="IEventBus"/> implementation backed by a
 /// <see cref="ConcurrentDictionary{TKey, TValue}"/> of
-/// <see cref="ImmutableList{T}"/> subscriptions.
-/// <see cref="PublishAsync{TEvent}"/> reads a snapshot of the list without
+/// <see cref="ImmutableArray{T}"/> subscriptions.
+/// <see cref="PublishAsync{TEvent}"/> reads a snapshot of the array without
 /// locking, so handlers can subscribe or unsubscribe while other handlers are
 /// running without corrupting iteration.
 /// </summary>
@@ -19,6 +19,12 @@ namespace EventBus;
 /// without boxing.
 /// </para>
 /// <para>
+/// An array rather than an <see cref="ImmutableList{T}"/>, because a bus publishes far more
+/// often than it subscribes. Walking the list's tree made a publish take roughly twice as long.
+/// The price is that subscribing and unsubscribing copy the array, which only shows with
+/// thousands of live subscribers to one event type.
+/// </para>
+/// <para>
 /// This type is internal; consume the bus through <see cref="IEventBus"/>.
 /// It is made visible to the test assembly via <c>InternalsVisibleTo</c>
 /// for white-box testing of disposal semantics.
@@ -26,7 +32,7 @@ namespace EventBus;
 /// </remarks>
 internal sealed class EventBus : IEventBus, IDisposable
 {
-    private readonly ConcurrentDictionary<Type, ImmutableList<Subscription>> _subscriptions = new();
+    private readonly ConcurrentDictionary<Type, ImmutableArray<Subscription>> _subscriptions = new();
     private int _disposed;
 
     /// <inheritdoc />
@@ -56,7 +62,7 @@ internal sealed class EventBus : IEventBus, IDisposable
         ArgumentNullException.ThrowIfNull(eventData);
         ThrowIfDisposed();
 
-        if (!_subscriptions.TryGetValue(typeof(TEvent), out ImmutableList<Subscription>? snapshot) || snapshot.IsEmpty)
+        if (!_subscriptions.TryGetValue(typeof(TEvent), out ImmutableArray<Subscription> snapshot))
         {
             return;
         }
@@ -76,8 +82,12 @@ internal sealed class EventBus : IEventBus, IDisposable
 
             try
             {
-                await subscription.InvokeAsync(eventData, cancellationToken)
-                    .ConfigureAwait(false);
+                // Deliberately no ConfigureAwait(false). The usual library advice assumes
+                // nothing after the await cares where it runs, but what follows here is the
+                // next handler, which is the caller's code. Leaving the context would run it
+                // on a pool thread whenever an earlier, unrelated handler suspended, and a
+                // handler that touches the UI would then throw.
+                await subscription.InvokeAsync(eventData, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && errors is null)
             {
@@ -175,21 +185,23 @@ internal sealed class EventBus : IEventBus, IDisposable
     {
         // If the bus is disposed, the dictionary is already empty — don't
         // resurrect a key via AddOrUpdate. Use a TryUpdate CAS loop instead.
-        while (_subscriptions.TryGetValue(eventType, out ImmutableList<Subscription>? current))
+        while (_subscriptions.TryGetValue(eventType, out ImmutableArray<Subscription> current))
         {
-            ImmutableList<Subscription> updated = current.Remove(subscription);
-            if (ReferenceEquals(current, updated))
+            ImmutableArray<Subscription> updated = current.Remove(subscription);
+
+            // ImmutableArray equality is identity of the underlying array, which is what makes
+            // it usable here and in the compare-and-swap operations below.
+            if (updated == current)
             {
                 return; // Subscription already removed
             }
 
             // Remove the key entirely when the last subscriber unsubscribes,
-            // so empty lists don't accumulate over the circuit lifetime.
+            // so empty arrays don't accumulate over the circuit lifetime.
             if (updated.IsEmpty)
             {
-                // TryRemove only if nobody else mutated the list since our read.
-                if (((ICollection<KeyValuePair<Type, ImmutableList<Subscription>>>)_subscriptions)
-                        .Remove(new KeyValuePair<Type, ImmutableList<Subscription>>(eventType, current)))
+                // TryRemove only if nobody else replaced the array since our read.
+                if (_subscriptions.TryRemove(KeyValuePair.Create(eventType, current)))
                 {
                     return;
                 }

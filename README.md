@@ -20,7 +20,8 @@ await bus.PublishAsync(new UserLoggedIn("alice", DateTimeOffset.UtcNow));
 
 - **Configurable DI lifetime** — scoped (per Blazor circuit or web request) or singleton (app-wide).
 - **Sync and async handlers** behind a single async-first `PublishAsync`.
-- **Deterministic** — handlers run sequentially, in subscription order; every exception is surfaced.
+- **Deterministic** — handlers run sequentially, in subscription order, on the publisher's context; every
+  exception is surfaced.
 - **Thread-safe** under concurrent publish, subscribe and dispose.
 - **Disposable subscriptions** — dispose the token, stop receiving events.
 - **No boxing** of value-type events, including C# 15 union types.
@@ -35,7 +36,7 @@ with `Microsoft.Extensions.DependencyInjection`.
 dotnet add package Riddersholm.EventBus
 ```
 
-The package targets `net10.0` and `net11.0`; the .NET 11 build uses runtime async.
+The package targets `net10.0` and `net11.0`.
 
 ## Quick start
 

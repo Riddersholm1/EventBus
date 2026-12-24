@@ -15,7 +15,7 @@
 
 		<!-- Fail the build on any accidental break of the published API surface. -->
 		<EnablePackageValidation>true</EnablePackageValidation>
-		<PackageValidationBaselineVersion>1.2.0</PackageValidationBaselineVersion>
+		<PackageValidationBaselineVersion>1.2.1</PackageValidationBaselineVersion>
 
 		<!-- NuGet package metadata -->
 		<PackageId>Riddersholm.EventBus</PackageId>
@@ -48,15 +48,11 @@
 		<None Include="..\..\assets\icon.png" Pack="true" PackagePath="\" />
 	</ItemGroup>
 
-	<!-- .NET 11 runtime async: on net11.0 every async method is compiled as a runtime-implemented
-	     async method instead of a compiler-generated state machine, so suspension and resumption
-	     are handled by the runtime itself (lower overhead, shorter live stack traces, and
-	     debugger stepping across awaits).
-	     The .NET 10 runtime only has an experimental preview of this, so net10.0 keeps the
-	     classic state machines. -->
-	<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
-		<Features>$(Features);runtime-async=on</Features>
-	</PropertyGroup>
+	<!-- Do NOT turn on .NET 11 runtime async (<Features>runtime-async=on</Features>) here. The
+	     package ships one net11.0 assembly to every .NET 11 runtime, and Mono, which runs Blazor
+	     WebAssembly, cannot execute methods compiled that way: 1.2.0 and 1.2.1 had it on, and
+	     PublishAsync threw InvalidProgramException in the browser. An application can use it for
+	     its own code; a library cannot choose its runtime. PackagedAssemblyTests guards this. -->
 
 	<!-- .NET 11 ships Microsoft.Extensions.DependencyInjection.Abstractions in the
 	     Microsoft.NETCore.App shared framework, so net11.0 needs no package at all (NuGet would

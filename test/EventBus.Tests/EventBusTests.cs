@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace EventBus.Tests;
@@ -612,7 +614,7 @@ public class EventBusTests : IDisposable
 
         static long AllocatedBytesFor100Publishes(EventBus bus)
         {
-            // Warm up the JIT and ImmutableList's pooled enumerator stack first.
+            // Warm up the JIT first.
             Publish(bus);
             Publish(bus);
 
@@ -807,6 +809,31 @@ public class EventBusTests : IDisposable
 
         bus.Dispose(); // still idempotent after the race
         Assert.Throws<ObjectDisposedException>(() => bus.Subscribe<CounterIncremented>(_ => { }));
+    }
+
+    /// <summary>
+    /// While the bus is being disposed, a racing subscribe can add its handler back to the
+    /// dictionary that was just cleared. A subscription from before the clear then finds a
+    /// list it is not in, and must leave that list alone and return rather than keep retrying.
+    /// </summary>
+    /// <remarks>
+    /// The race above rarely lands in that window, so this test creates the state directly.
+    /// </remarks>
+    [Fact]
+    public async Task DisposeSubscription_NoLongerInTheList_ReturnsAndLeavesOthersSubscribed()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var received = 0;
+        IDisposable stale = _bus.Subscribe<CounterIncremented>(_ => { });
+
+        FieldInfo subscriptions = typeof(EventBus).GetField("_subscriptions", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        ((IDictionary)subscriptions.GetValue(_bus)!).Clear();
+        using IDisposable current = _bus.Subscribe<CounterIncremented>(_ => received++);
+
+        await Task.Run(stale.Dispose, token).WaitAsync(TimeSpan.FromSeconds(10), token);
+        await _bus.PublishAsync(new CounterIncremented(1), token);
+
+        Assert.Equal(1, received);
     }
 }
 

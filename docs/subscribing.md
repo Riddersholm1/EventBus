@@ -46,19 +46,24 @@ protected override void OnInitialized()
     _subscription = EventBus.Subscribe<CounterIncremented>(OnCounterIncremented);
 }
 
-private void OnCounterIncremented(CounterIncremented e)
+private Task OnCounterIncremented(CounterIncremented e) => InvokeAsync(() =>
 {
     _value = e.NewValue;
-    InvokeAsync(StateHasChanged);
-}
+    StateHasChanged();
+});
 
 public void Dispose() => _subscription?.Dispose();
 ```
 
+Returning the `InvokeAsync` task lets the bus await the update and surface any exception. `InvokeAsync`
+itself matters with a singleton bus, where the publisher may be another user's circuit.
+
 ## Disposal and lifetime
 
 - **Subscription**: `IDisposable`. Dispose it to stop receiving events. Safe
-  to dispose multiple times.
+  to dispose multiple times. If a publish is already running, the handler can
+  still be called once more for that event, so a handler that touches disposed
+  state should check for it.
 - **Bus**: disposed automatically by the DI container when its scope ends
   (scoped) or when the application shuts down (singleton). After disposal,
   `Subscribe` and `PublishAsync` throw `ObjectDisposedException`. A publish
